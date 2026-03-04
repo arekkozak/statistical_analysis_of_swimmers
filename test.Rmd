@@ -1,0 +1,99 @@
+---
+title: "Igrzyska Olimpijskie analiza wzrostu pływaków"
+author: "Arkadiusz Kozak"
+date: "2026-01-03"
+output: html_document
+---
+# PROJEKT 1
+## Prosta statystyczna analiza danych
+
+**Zebrać dane**
+
+Nasz projekt opiera się na wielkim zbiorze danych, który opisuje aż 120 lat historii Igrzysk Olimpijskich. Znaleźliśmy tam informacje o tysiącach sportowców, którzy startowali w zawodach od 1896 roku aż do 2016 roku. W tej ogromnej tabeli zapisano mnóstwo ciekawych rzeczy, takich jak wiek, płeć czy waga zawodników, ale dla nas najważniejszy był ich wzrost podany w centymetrach.
+
+Z całego tego zestawu wybraliśmy tylko osoby trenujące pływanie, żeby nasza analiza była konkretna i dotyczyła jednej dyscypliny. Dane te pozwoliły nam też podzielić historię na trzy mniejsze etapy, co było kluczowe, żeby sprawdzić, czy dzisiejsi mistrzowie faktycznie są wyżsi od tych sprzed lat. Cały zbiór pochodzi ze sprawdzonego serwisu Kaggle, więc mamy pewność, że pracujemy na prawdziwych i rzetelnych liczbach. Przed rozpoczęciem obliczeń musieliśmy tylko posprzątać w tabeli i usunąć te osoby, przy których ktoś zapomniał wpisać wzrost, żeby nie przekłamywały nam one końcowych wyników.
+
+```{r}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+dane <- read.csv("athlete_events.csv")
+
+plywacy <- dane %>%
+  filter(Sport == "Swimming")
+
+str(plywacy)
+
+plywacy <- dane %>%
+  filter(Sport == "Swimming", !is.na(Height)) %>%
+  mutate(Epoka = case_when(
+    Year <= 1940 ~ "Dawna",
+    Year > 1940 & Year <= 1980 ~ "Srednia",
+    Year > 1980 ~ "Wspolczesna"
+  )) %>%
+  mutate(Epoka = as.factor(Epoka))
+```
+
+**Wyswietlić podstawowe statystyki opisowe**
+
+W tej części zajęliśmy się wyliczaniem najważniejszych liczb dla każdej z naszych grup. Sprawdziliśmy przede wszystkim średni wzrost, żeby zobaczyć, czy pływacy faktycznie "urośli" na przestrzeni lat. Wyliczyliśmy też wariancję i odchylenie standardowe, co pokazało nam, jak bardzo zróżnicowani pod względem wzrostu byli zawodnicy w danej epoce. Dodatkowo sprawdziliśmy, kto był najniższy, a kto najwyższy w każdej grupie, oraz policzyliśmy wszystkich sportowców. Dzięki temu upewniliśmy się, że mamy wystarczająco dużo danych, by nasze dalsze testy miały sens i były wiarygodne.
+
+```{r}
+statystyki <- plywacy %>%
+  group_by(Epoka) %>%
+  summarize(
+    Liczba = n(),
+    Srednia = mean(Height),
+    Wariancja = var(Height),
+    Odchylenie = sd(Height),
+    Minimum = min(Height),
+    Maksimum = max(Height)
+  )
+print(statystyki)
+```
+
+**Narysować wykres(histogram, ramka z wąsami lub inne)**
+
+Żeby lepiej pokazać różnice we wzroście, przygotowaliśmy wykres pudełkowy (tzw. ramka z wąsami) przy użyciu biblioteki _ggplot2_. Dzięki niemu mogliśmy na jednym obrazku zestawić wszystkie trzy epoki i gołym okiem zobaczyć, co się zmieniło. Od razu rzuciło nam się w oczy, że środkowa kreska w pudełku (czyli mediana) dla grupy współczesnej jest dużo wyżej niż u starszych roczników, co tylko potwierdziło nasze wcześniejsze wyliczenia. Wykres pomógł nam też wyłapać zawodników o bardzo nietypowym wzroście (tzw. wartości odstające) i sprawdzić, jak bardzo "rozciągnięte" są dane w każdej z grup.
+
+```{r}
+ggplot(plywacy, aes(x = Epoka, y = Height, fill = Epoka)) +
+  geom_boxplot() +
+  labs(title = "Rozkład wzrostu pływaków w czasie",
+       x = "Epoka historyczna",
+       y = "Wzrost (cm)")
+```
+
+**Zbadać założenia**
+
+Zanim przeszliśmy do głównej analizy, musieliśmy sprawdzić, czy nasze dane pozwalają na użycie standardowych metod. Najpierw zbadaliśmy, czy wzrost rozkłada się "normalnie" (testem Shapiro-Wilka), a potem sprawdziliśmy, czy różnice we wzroście (wariancja) są podobne w każdej epoce. Użyliśmy do tego testu Bartletta, który pokazał nam bardzo małą wartość. To był dla nas jasny sygnał, że grupy za bardzo się od siebie różnią i nie możemy użyć zwykłego testu ANOVA, tylko musimy wybrać jego inną wersję.
+
+
+**Umożliwić wywołanie analizy oraz pokazać wyniki testu nieparametrycznego**
+
+Ponieważ nasze dane nie były idealne do zwykłych obliczeń, użyliśmy testu Kruskala-Wallisa, żeby sprawdzić, czy wzrost pływaków faktycznie zależy od tego, w jakich latach startowali. Wynik był jednoznaczny: różnice są ogromne i na pewno nie są dziełem przypadku. Żeby dowiedzieć się dokładnie, kto od kogo jest wyższy, porównaliśmy epoki parami. Okazało się, że pływacy z dawnych lat i ci ze środka wieku byli do siebie bardzo podobni pod względem wzrostu. Prawdziwa zmiana przyszła dopiero w epoce współczesnej – dzisiejsi zawodnicy są wyraźnie wyżsi od wszystkich swoich poprzedników. Wygląda na to, że ten wielki skok wzrostu w pływaniu to sprawa ostatnich kilkudziesięciu lat.
+
+```{r}
+bartlett.test(Height ~ Epoka, data = plywacy)
+
+tapply(plywacy$Height, plywacy$Epoka, function(x) shapiro.test(sample(x, min(length(x), 1000))))
+
+wynik_kruskal <- kruskal.test(Height ~ Epoka, data = plywacy)
+print(wynik_kruskal)
+
+pairwise.wilcox.test(plywacy$Height, plywacy$Epoka, p.adjust.method = "bonferroni")
+```
+**Podsumowanie**
+
+W naszym projekcie sprawdziliśmy, czy pływacy startujący na Igrzyskach Olimpijskich stają się z biegiem lat coraz wyżsi. Podzieliliśmy historię sportu na trzy proste etapy: czasy dawne, średnie i współczesne, a następnie dokładnie wyczyściliśmy dane z błędów. Już na samym początku zauważyliśmy, że dzisiejsi zawodnicy są średnio o kilka centymetrów wyżsi od tych, którzy startowali kilkadziesiąt lat temu.
+
+Zanim ogłosiliśmy ostateczne wyniki, musieliśmy upewnić się, że nasze obliczenia są rzetelne. Testy pokazały, że grupy bardzo różnią się między sobą pod względem rozrzutu danych, dlatego zgodnie z instrukcją wybraliśmy bezpieczniejszy test statystyczny – test Kruskala-Wallisa. Wynik tego testu czarno na białym potwierdził, że różnice we wzroście nie są przypadkowe i są bardzo wyraźne.
+
+Najciekawszym wnioskiem z naszej analizy jest to, że wzrost pływaków nie zmieniał się stopniowo przez cały wiek. Między początkami Igrzysk a latami 80. średnia była niemal identyczna. Dopiero w ostatnich dekadach nastąpił prawdziwy "skok" i dzisiejsi mistrzowie olimpijscy to osoby znacznie wyższe niż ich koledzy z przeszłości, co świetnie pokazał nasz wykres pudełkowy.
+
+
+
+
+

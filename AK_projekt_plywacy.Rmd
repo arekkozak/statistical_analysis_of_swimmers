@@ -1,0 +1,255 @@
+---
+title: "Analiza Olimpijska pływaków - projekt"
+author: "Arkadiusz Kozak"
+date: "2026-01-05"
+output: html_document
+---
+
+## **Wstęp do projektu**
+
+Jako instruktor pływania na co dzień obserwuję, jak technika i predyspozycje fizyczne wpływają na wyniki w wodzie. Postanowiłem połączyć swoją pasję do sportu z analizą danych, aby przyjrzeć się historii pływania na Igrzyskach Olimpijskich. Poniższy program to moja próba zrozumienia, jak na przestrzeni lat zmieniali się olimpijczycy, ich sylwetki oraz osiągnięcia w tej wyjątkowej dyscyplinie.
+
+
+## **Opis danych**
+
+**athlete_events.csv** - jest to plik z danymi który analizowałem na potrzebe projektu. Znalazłem go na stronie kaggle.com. Zawiera zestawienie wszystkich sportowców, którzy wystąpili na igrzyskach olimpijskich na przestrzeni ponad stu lat (1896 - 2016). 
+
+Każdy wiersz opisuje jeden start konkretnej osoby, podając jej imię, płeć, wiek, parametry fizyczne, takie jak wzrost, waga, jaki kraj reprezentował zawodnik, w którym roku i mieście odbywały się zawody oraz czy była to edycja letnia, czy zimowa. 
+
+Przed przystąpieniem do analizy sprawdziłem kompletność zbioru. Zauważyłem, że kolumny dotyczące wzrostu oraz wagi posiadają znaczną liczbę brakujących wartości. Braki te występują głównie w danych do drugiej połowy XX wieku, co jest naturalne ze względu na ówczesne standardy raportowania wyników. W dalszej części analizy statystycznej zdecydowałem się na pomijanie rekordów NA używając na.rm = TRUE, aby nie zniekształcać średnich wyników dla nowożytnych igrzysk.
+
+*Wczytanie pakietów i selekcja danych dla dyscypliny 'Swimming'*
+```{r}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+dane <- read_csv("athlete_events.csv")
+
+plywacy <- dane %>%
+  filter(Sport == "Swimming")
+
+str(plywacy)
+```
+*Licze podstawowe dane*
+```{r}
+summary(plywacy %>% 
+          select(Age, Height, Weight))
+```
+
+
+## **Pytanie 1:** Jaki jest średni wzrost i waga pływaka olimpijskiego?
+
+```{r}
+mean(plywacy$Height, na.rm = TRUE)
+mean(plywacy$Weight, na.rm = TRUE)
+```
+
+
+## **Pytanie 2:** Jaka jest różnica wieku między najmłodszym a najstarszym zawodnikiem?
+
+```{r}
+mlody <- min(plywacy$Age, na.rm = TRUE)
+stary <- max(plywacy$Age, na.rm = TRUE)
+
+roznica <- stary - mlody
+
+mlody
+stary
+roznica
+```
+
+
+# **Pytanie 3:** Jak zmieniał się średni wzrost pływaków na przestrzeni lat?
+
+```{r}
+trend_wzrostu <- plywacy %>%
+  group_by(Year) %>%
+  summarize(sredni_wzrost = mean(Height, na.rm = TRUE))
+
+ggplot(trend_wzrostu, aes(x = Year, y = sredni_wzrost)) +
+  geom_line(color = "blue", linewidth = 1) +
+  geom_point(color = "darkblue", size = 2) +
+  labs(title = "Zmiana wzrostu pływaków na przestrzeni lat",
+       x = "Rok Igrzysk",
+       y = "Średni wzrost (cm)")
+```
+
+Wykres liniowy jest dość nieregularny, natomiast od 1980 roku mozna stwierdzić, że średni wzrost pływaków olimpijskich systematycznie rośnie. Na początku XX wieku średnia oscylowała wokół 170-175 cm, natomiast obecnie zbliża się do 185 cm.
+
+
+
+## **Pytanie 4:** Czy medaliści są statystycznie wyżsi od zawodników bez medalu?
+
+```{r}
+tabela_wykres <- plywacy %>%
+  mutate(Status = if_else(Medal %in% c("Gold", "Silver", "Bronze"), "Medalista", "Brak Medalu"))
+
+ggplot(tabela_wykres, aes(x = Status, y = Height, fill = Status)) +
+  geom_boxplot() +
+  labs(title = "Porównanie wzrostu: Medaliści vs Reszta",
+       x = "Status zawodnika",
+       y = "Wzrost (cm)")
+```
+
+Wykres pudełkowy potwierdza, że medaliści są statystycznie wyżsi od reszty zawodników (mediana wzrostu ok. 182 cm vs 178 cm)
+
+
+
+## **Pytanie 5:** Jaki procent zawodników stanowią kobiety w ostatnich 3 igrzyskach?
+
+```{r}
+io_trzy <- plywacy %>% 
+  filter(Year >= 2008)
+
+liczba_kobiet <- sum(io_trzy$Sex == "F")
+liczba_mezczyzn <- sum(io_trzy$Sex == "M")
+wszyscy <- nrow(io_trzy)
+
+procent_kobiet <- (liczba_kobiet / wszyscy) * 100
+procent_mezczyzn <- (liczba_mezczyzn / wszyscy) * 100
+
+procent_kobiet
+procent_mezczyzn
+```
+
+W ostatnich latach pływanie stało się dyscypliną niemal idealnie zrównoważoną pod względem płci. Różnica między liczbą kobiet a mężczyzn wynosi zaledwie ok. 2.5 punktu procentowego. Świadczy to o tym, że programy szkoleniowe i kwalifikacje olimpijskie działają tak samo prężnie dla obu grup, co jest dużym sukcesem tej dyscypliny.
+
+
+
+## **Pytanie 6:** Rozkład liczby medali dla 10 najsilniejszych reprezentacji.
+
+```{r}
+top_10 <- plywacy %>%
+  filter(!is.na(Medal)) %>%
+  group_by(Team) %>%
+  summarize(Liczba = n()) %>%
+  arrange(desc(Liczba)) %>%
+  head(10)
+
+ggplot(top_10, aes(x = reorder(Team, -Liczba), y = Liczba)) +
+  geom_col() +
+  labs(title = "Top 10 reprezentacji w pływaniu",
+       x = "Kraj",
+       y = "Suma medali")
+```
+
+Analiza wykresu pozwala zidentyfikować światowe potęgi w pływaniu na przestrzeni lat. Na wykresie wyraźnie dominują Stany Zjednoczone (USA), które historycznie zdobywają najwięcej medali. Wysokie pozycje zajmują również kraje takie jak Australia czy Niemcy, co potwierdza ich silne systemy szkolenia pływackiego.
+
+Warto zauważyć, że dane uwzględniają medale dla każdego zawodnika osobno – oznacza to, że sukcesy w sztafetach (gdzie medal otrzymuje czterech pływaków) mają duży wpływ na końcowy wynik danej reprezentacji.
+
+
+
+## **Pytanie 7:** Jaka jest najczestsza wartość wieku u zdobywców złotych medali?
+
+```{r}
+zloto <- plywacy %>%
+  filter(Medal == "Gold")
+
+summary(zloto$Age)
+tabelka_wieku <- table(zloto$Age)
+
+tabelka_wieku
+```
+
+Wyznaczenie najczęstszej wartości (mody) wieku u mistrzów olimpijskich dostarcza cennych informacji o specyfice pływania. W odróżnieniu od średniej, która może być zawyżona przez pojedynczych, starszych zawodników (jak np. Michael Phelps czy Dara Torres), moda wskazuje na najbardziej typowy wiek sukcesu.
+
+Większość złotych medali trafia do zawodników w wieku ok. 21lat. Z punktu widzenia fizjologii sportu, jest to moment, w którym pływak osiąga optymalny poziom siły eksplozywnej oraz wydolności, mając już jednocześnie za sobą tysiące kilometrów przepłyniętych na treningach, co buduje niezbędne czucie wody i technikę.
+
+
+
+## **Pytanie 8:** Porównanie rozkładu wieku kobiet i mężczyzn wśród złotych medalistów.
+
+```{r}
+ggplot(zloto, aes(x = Age, fill = Sex)) +
+  geom_density(alpha = 0.5) + 
+  labs(title = "Kiedy pływacy zdobywają złoto?",
+       subtitle = "Porównanie wieku kobiet (F) i mężczyzn (M)",
+       x = "Wiek",
+       y = "Gęstość występowania",
+       fill = "Płeć")
+```
+
+Wykres gęstości w sposób bardzo plastyczny obrazuje różnice między płciami w pływaniu wyczynowym. Szczyt wykresu dla kobiet przypada zazwyczaj wcześniej niż u mężczyzn. Jako instruktor wiem, że wynika to z różnic w tempie dojrzewania biologicznego. Mężczyźni swój 'pik' formy osiągają często nieco później, co na wykresie objawia się przesunięciem całej krzywej w prawą stronę osi wieku.
+
+
+
+## **Pytanie 9:** Liczba złotych medali: Kobiety vs mężczyźni
+
+```{r}
+zloto <- plywacy %>%
+  filter(Medal == "Gold")
+
+ggplot(zloto, aes(x = Sex, fill = Sex)) +
+  geom_bar() +
+  labs(title = "Liczba złotych medali: Kobiety vs Mężczyźni",
+       x = "Płeć",
+       y = "Suma medali")
+```
+
+Ten wykres słupkowy pozwala porównać ogólną liczbę sukcesów kobiet i mężczyzn w historii pływania olimpijskiego. Jeśli słupki są nierówne, może to wynikać z faktu, że w dawnych latach na igrzyskach było po prostu mniej konkurencji dla kobiet.
+
+
+## **Pytanie 10:** Porównanie średniego wzrostu kobiet i mężczyzn na przestrzeni lat.
+
+```{r}
+wzrost_plec <- plywacy %>%
+  group_by(Year, Sex) %>%
+  summarize(Sredni_Wzrost = mean(Height, na.rm = TRUE))
+
+ggplot(wzrost_plec, aes(x = Year, y = Sredni_Wzrost, color = Sex)) +
+  geom_line(linewidth = 2) +
+  labs(title = "Wzrost pływaków i pływaczek na przestrzeni lat")
+```
+
+Porównując obie grupy na jednym wykresie, widać, czy w obu przypadkach selekcja fizyczna przebiegała tak samo intensywnie.
+
+
+## **Podsumowanie**
+
+Na podstawie przeprowadzonej analizy sformułowałem następujące wnioski:
+
+**Ewolucja fizyczna:** Średni wzrost pływaków olimpijskich wykazuje wyraźną tendencję wzrostową na przestrzeni lat. Potwierdza to sportową teorię o selekcji zawodników o coraz lepszych warunkach antropometrycznych.
+
+**Przewaga wzrostu:** Analiza wykresów pudełkowych (Pytanie 4) sugeruje, że medaliści są statystycznie wyżsi od zawodników, którzy nie stanęli na podium, co wskazuje na istotne znaczenie warunków fizycznych w walce o trofea.
+
+**Wiek sukcesu:** Najwięcej złotych medali zdobywają zawodnicy w wieku ok. 21-23 lat. Co ciekawe, wykres gęstości (Pytanie 8) pokazuje, że kobiety osiągają swój szczyt formy nieco wcześniej niż mężczyźni.
+
+**Dominacja mocarstw:** Ranking medalowy jest silnie zdominowany przez kraje z bardzo rozwiniętą infrastrukturą pływacką (jak USA czy Australia), co wynika z kosztowności szkolenia w tej dyscyplinie.
+
+**Demografia:** W ostatnich latach widać niemal idealne wyrównanie proporcji płci wśród startujących zawodników, co świadczy o pełnej profesjonalizacji kobiecego pływania.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
